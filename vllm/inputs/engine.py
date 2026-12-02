@@ -365,7 +365,9 @@ def build_enc_dec_input(
             mm_placeholders=enc_input["mm_placeholders"],
         )
     elif enc_input["type"] == "token":
-        enc_input_new = tokens_input(prompt_token_ids=[])
+        enc_input_new = tokens_input(
+            prompt_token_ids=[], prompt=enc_input.get("prompt")
+        )
         dec_input_new = dec_input
     else:
         assert_never(enc_input)

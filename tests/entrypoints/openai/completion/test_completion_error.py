@@ -234,6 +234,56 @@ async def test_beam_search_preserves_data_parallel_rank(header, expected_rank):
     assert ranks == [expected_rank] * 3
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+async def test_completion_echo_encoder_decoder_text_prompt(stream: bool):
+    """Echo returns the prompt text of a text-only encoder-decoder request."""
+    engine = MagicMock(spec=AsyncLLM)
+    engine.errored = False
+    engine.model_config = MockModelConfig(is_encoder_decoder=True)
+    engine.input_processor = MagicMock()
+    engine.renderer = _build_renderer(engine.model_config)
+
+    async def generate(prompt, params, request_id, **kwargs):
+        yield RequestOutput(
+            request_id=request_id,
+            prompt=None,
+            prompt_token_ids=prompt["decoder_prompt"]["prompt_token_ids"],
+            prompt_logprobs=None,
+            outputs=[
+                CompletionOutput(
+                    index=0,
+                    text="!",
+                    token_ids=[0],
+                    cumulative_logprob=None,
+                    logprobs=None,
+                    finish_reason="length",
+                )
+            ],
+            finished=True,
+        )
+
+    engine.generate = generate
+    serving = _build_serving_completion(engine)
+    request = CompletionRequest(
+        model=MODEL_NAME, prompt="Hello world", max_tokens=1, echo=True, stream=stream
+    )
+    response = await serving.create_completion(request)
+
+    if stream:
+        assert isinstance(response, AsyncGenerator)
+        chunks = [
+            json.loads(frame.removeprefix("data: "))
+            async for frame in response
+            if frame != "data: [DONE]\n\n"
+        ]
+        text = "".join(c["text"] for chunk in chunks for c in chunk["choices"])
+    else:
+        assert isinstance(response, CompletionResponse)
+        text = response.choices[0].text
+    assert text == "Hello world!"
+
+
 def _build_renderer(model_config: MockModelConfig):
     return HfRenderer(
         MockVllmConfig(model_config, parallel_config=MockParallelConfig()),
