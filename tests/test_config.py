@@ -1079,19 +1079,12 @@ def test_hisparse_rejects_unsupported_platform(monkeypatch):
             ),
             None,
         ),
-        (
-            KVTransferConfig(
-                kv_connector="HiSparseConnector",
-                kv_role="kv_both",
-                kv_connector_extra_config={"host_pool_gib": 128},
-            ),
-            1,
-        ),
+        (None, 1),
     ],
     ids=[
         "no-connector",
         "multi-connector-without-hisparse",
-        "offloading-size-replaces-hisparse",
+        "offloading-size-without-hisparse-connector",
     ],
 )
 def test_hisparse_requires_hisparse_connector(

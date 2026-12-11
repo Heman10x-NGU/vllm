@@ -1313,27 +1313,37 @@ class VllmConfig:
             return
 
         kv_offloading_backend = self.cache_config.kv_offloading_backend
-
-        # If no KVTransferConfig is provided, create a default one.
-        if self.kv_transfer_config is None:
-            self.kv_transfer_config = KVTransferConfig()
-
         if kv_offloading_backend == "native":
             if envs.VLLM_USE_SIMPLE_KV_OFFLOAD:
                 config_connector = "SimpleCPUOffloadConnector"
             else:
                 config_connector = "OffloadingConnector"
-            self.kv_transfer_config.kv_connector = config_connector
-            self.kv_transfer_config.kv_connector_extra_config.update(
-                {"cpu_bytes_to_use": kv_offloading_size * (1 << 30)}
-            )
         elif kv_offloading_backend == "lmcache":
             # Default to LMCache multi-process (MP) mode. The actual KV
             # storage capacity is managed by the standalone LMCache server
             # process, so ``kv_offloading_size`` is not propagated here.
             # ``LMCacheMPConnector`` falls back to ``tcp://localhost:5555``
             # when host/port are not provided via extra_config.
-            self.kv_transfer_config.kv_connector = "LMCacheMPConnector"
+            config_connector = "LMCacheMPConnector"
+
+        # If no KVTransferConfig is provided, create a default one.
+        if self.kv_transfer_config is None:
+            self.kv_transfer_config = KVTransferConfig()
+
+        user_connector = self.kv_transfer_config.kv_connector
+        if user_connector not in (None, config_connector):
+            raise ValueError(
+                f"--kv-offloading-size sets kv_connector to {config_connector}, "
+                f"but the KV transfer config already sets {user_connector}; "
+                "remove --kv-offloading-size and configure offloading in "
+                "--kv-transfer-config (nest connectors in MultiConnector to "
+                "combine them)."
+            )
+        self.kv_transfer_config.kv_connector = config_connector
+        if kv_offloading_backend == "native":
+            self.kv_transfer_config.kv_connector_extra_config.update(
+                {"cpu_bytes_to_use": kv_offloading_size * (1 << 30)}
+            )
 
         # This is the same for all backends
         self.kv_transfer_config.kv_role = "kv_both"

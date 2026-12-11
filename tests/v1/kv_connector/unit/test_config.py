@@ -268,6 +268,18 @@ def test_kv_offloading_size_only_uses_native_default():
     assert kv_connector_extra_config["cpu_bytes_to_use"] == 4.0 * (1 << 30)
 
 
+@pytest.mark.parametrize("kv_connector", ["NixlConnector", "MultiConnector"])
+def test_kv_offloading_size_rejects_other_connector(kv_connector):
+    """kv_offloading_size must not silently replace a connector the user set."""
+    with pytest.raises(ValueError, match=f"already sets {kv_connector}"):
+        VllmConfig(
+            cache_config=CacheConfig(kv_offloading_size=4.0),
+            kv_transfer_config=KVTransferConfig(
+                kv_connector=kv_connector, kv_role="kv_producer"
+            ),
+        )
+
+
 @pytest.mark.parametrize(
     "mode,expected",
     [(None, "NixlPullConnector"), ("push", "NixlPushConnector"), ("Push", None)],
