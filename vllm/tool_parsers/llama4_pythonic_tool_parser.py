@@ -25,6 +25,7 @@ from vllm.tool_parsers.utils import (
     compute_tool_delta,
     handle_single_tool,
     make_valid_python,
+    rename_hyphenated_names,
 )
 
 logger = init_logger(__name__)
@@ -73,6 +74,9 @@ class Llama4PythonicToolParser(ToolParser):
             model_output = model_output[len("<|python_start|>") :]
             model_output = model_output.replace("<|python_end|>", "")
 
+        original_model_output = model_output
+        model_output = rename_hyphenated_names(model_output)
+
         is_tool_call_pattern = False
         try:
             is_tool_call_pattern = (
@@ -89,7 +93,7 @@ class Llama4PythonicToolParser(ToolParser):
 
         if not is_tool_call_pattern:
             return ExtractedToolCallInformation(
-                tools_called=False, tool_calls=[], content=model_output
+                tools_called=False, tool_calls=[], content=original_model_output
             )
 
         try:
@@ -109,7 +113,7 @@ class Llama4PythonicToolParser(ToolParser):
             logger.exception("Error in extracting tool call from response.")
             # Treat as regular text
             return ExtractedToolCallInformation(
-                tools_called=False, tool_calls=[], content=model_output
+                tools_called=False, tool_calls=[], content=original_model_output
             )
 
     def extract_tool_calls_streaming(
@@ -133,7 +137,9 @@ class Llama4PythonicToolParser(ToolParser):
                 current_text = current_text[len("<|python_start|>") :]
             if current_text.endswith("<|python_end|>"):
                 current_text = current_text[: current_text.rfind("<|python_end|>")]
-            valid_and_added_text = make_valid_python(current_text)
+            valid_and_added_text = make_valid_python(
+                rename_hyphenated_names(current_text)
+            )
             if valid_and_added_text is None:
                 return None
             valid_text, added_text = valid_and_added_text

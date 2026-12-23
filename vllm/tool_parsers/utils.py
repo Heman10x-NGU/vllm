@@ -12,6 +12,7 @@ from json import JSONDecodeError, JSONDecoder
 from typing import Any, TypeAlias
 
 import partial_json_parser
+import regex as re
 from openai.types.responses import (
     CustomTool,
     FunctionTool,
@@ -674,10 +675,12 @@ def handle_single_tool(call: ast.Call) -> ToolCall:
             ast.dump(call.func),
         )
         raise UnexpectedAstError("Invalid tool call name")
-    function_name = _ast_callable_dotted_name(call.func)
+    function_name = _ast_callable_dotted_name(call.func).replace(_HYPHEN_MARKER, "-")
     arguments = {}
     for keyword in call.keywords:
-        arguments[keyword.arg] = get_parameter_value(keyword.value)
+        # `arg` is None for `**kwargs`.
+        name = keyword.arg and keyword.arg.replace(_HYPHEN_MARKER, "-")
+        arguments[name] = get_parameter_value(keyword.value)
     return ToolCall(
         type="function",
         function=FunctionCall(
@@ -818,6 +821,26 @@ def restore_reserved_kwarg_names(arguments: dict) -> dict:
         else:
             restored[key] = value
     return restored
+
+
+_HYPHEN_MARKER = "_pyhyphen_"
+# Comments and string literals (possibly unterminated) match first and are skipped.
+_SKIP_OR_NAME_REGEX = re.compile(
+    r"""(#[^\r\n]*+|('''|\"""|'|")(?:[^\\'"]++|\\.|(?!\2).)*+\2?+)"""
+    r"""|(?<![\w-])[^\W\d][\w-]*+(?=\s*+[(=])""",
+    re.DOTALL,
+)
+
+
+def rename_hyphenated_names(text: str) -> str:
+    """Replace `-` in function and parameter names so pythonic tool text parses.
+
+    Only names followed by `(` or `=` outside strings and comments are changed;
+    `handle_single_tool` restores the original names.
+    """
+    return _SKIP_OR_NAME_REGEX.sub(
+        lambda m: m[0] if m[1] else m[0].replace("-", _HYPHEN_MARKER), text
+    )
 
 
 def normalize_leading_zero_ints(text: str) -> str:

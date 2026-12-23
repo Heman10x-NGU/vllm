@@ -25,6 +25,7 @@ from vllm.tool_parsers.utils import (
     compute_tool_delta,
     handle_single_tool,
     make_valid_python,
+    rename_hyphenated_names,
 )
 
 logger = init_logger(__name__)
@@ -82,7 +83,7 @@ class Olmo3PythonicToolParser(ToolParser):
         model_output = ", ".join(
             [line.strip() for line in model_output.splitlines() if line.strip()]
         )
-        model_output = f"[{model_output}]"
+        model_output = rename_hyphenated_names(f"[{model_output}]")
 
         is_tool_call_pattern = False
         try:
@@ -151,7 +152,9 @@ class Olmo3PythonicToolParser(ToolParser):
             if current_text.endswith("</function_calls>"):
                 current_text = current_text[: -len("</function_calls>")]
 
-            valid_and_added_text = make_valid_python(current_text)
+            valid_and_added_text = make_valid_python(
+                rename_hyphenated_names(current_text)
+            )
             if valid_and_added_text is None:
                 return None
             valid_text, added_text = valid_and_added_text

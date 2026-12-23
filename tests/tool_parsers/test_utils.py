@@ -17,6 +17,7 @@ from vllm.tool_parsers.utils import (
     handle_single_tool,
     make_valid_python,
     normalize_leading_zero_ints,
+    rename_hyphenated_names,
     rename_reserved_kwargs,
     restore_reserved_kwarg_names,
 )
@@ -773,3 +774,33 @@ class TestRenameReservedKwargs:
             "path": "x",
             "from": 1,
         }
+
+
+class TestRenameHyphenatedNames:
+    def test_round_trip_restores_original_names(self):
+        renamed = rename_hyphenated_names("[get-weather(max-results = -5, unit='a-b')]")
+        tool = handle_single_tool(_first_call(renamed))
+        assert tool.function.name == "get-weather"
+        assert json.loads(tool.function.arguments) == {"max-results": -5, "unit": "a-b"}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[get_weather(city='Paris', days=3)]",
+            "[f(x=-5, y=[1, -2], day='2026-01-02')]",
+            r"[f(x='it\'s a-b(c-d=1)')]",
+            "[f(x='line one\nthen a-b(c-d=1)",
+            '[f(x="""it\'s "a-b(c-d=1)""")]',
+            "[f(x=1, # don't\n y='a-b(c-d=1)')]",
+        ],
+        ids=[
+            "plain_names",
+            "hyphens_in_values",
+            "escaped_quote",
+            "unterminated_string",
+            "triple_quoted_string",
+            "apostrophe_in_comment",
+        ],
+    )
+    def test_other_text_untouched(self, text):
+        assert rename_hyphenated_names(text) == text
